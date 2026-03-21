@@ -42,6 +42,9 @@ class SelfOverviewResponse(BaseModel):
     latest_runner_cycle_status: str | None = None
     active_trader_count: int = 0
     watchlist_trader_count: int = 0
+    legacy_position_count: int = 0
+    recent_exit_policy_event_count: int = 0
+    recent_forced_close_count: int = 0
     recent_rotation_event_count: int = 0
     active_follow_set_changed_recently: bool = False
     recent_issue_count: int

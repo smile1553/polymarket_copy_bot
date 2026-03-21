@@ -4,6 +4,7 @@ from app.models.execution import ExecutionAuditLog, ExecutionRequest, SignerProf
 from app.models.market import Market, MarketOutcome
 from app.models.notification import Notification
 from app.models.paper import ApprovalEvent, PaperFill, PaperOrder, PaperPosition
+from app.models.position_lifecycle import ExitPolicyConfig, PositionExitEvent, PositionLifecycleState
 from app.models.replay import ReplayEvent, ReplayResult, ReplayRun
 from app.models.readiness import ConfigAuditLog, ConnectorProfile, EnvironmentGuardrail, ReadinessReport
 from app.models.risk import RiskEvent
@@ -38,6 +39,9 @@ __all__ = [
     "Market",
     "MarketOutcome",
     "Notification",
+    "ExitPolicyConfig",
+    "PositionLifecycleState",
+    "PositionExitEvent",
     "ReplayRun",
     "ReplayEvent",
     "ReplayResult",

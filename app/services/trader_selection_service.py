@@ -134,6 +134,9 @@ class TraderSelectionService:
             counts[target_state] += 1
 
         self.db.commit()
+        from app.services.position_lifecycle_service import PositionLifecycleService
+
+        PositionLifecycleService(self.db).sync_lifecycle_states(now)
         self.db.refresh(profile)
         return TraderSelectionEvaluationResponse(
             profile=TraderSelectionProfileResponse.model_validate(profile),

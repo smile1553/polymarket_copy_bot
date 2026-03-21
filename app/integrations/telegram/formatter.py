@@ -67,6 +67,8 @@ class TelegramFormatter:
             f"還在等 {data.recent_signal_status_counts.get('pending', 0)}"
         )
         lines.append(f"目前 active traders {data.active_trader_count} 位，watchlist {data.watchlist_trader_count} 位")
+        if data.legacy_position_count > 0:
+            lines.append(f"另外有 {data.legacy_position_count} 筆 legacy position 還掛著。")
         lines.append(
             f"現在有 {data.open_position_count} 筆持倉，"
             f"浮動盈虧 {self._signed(data.total_unrealized_pnl)}，"
@@ -95,6 +97,8 @@ class TelegramFormatter:
             lines.append(f"shadow runner：{data.shadow_runner_status}")
         if data.recent_issue_count > 0:
             lines.append(f"最近值得注意的事有 {data.recent_issue_count} 件。")
+        if data.recent_forced_close_count > 0:
+            lines.append(f"最近有 {data.recent_forced_close_count} 筆部位被 force close。")
         if data.active_follow_set_changed_recently:
             lines.append("active follow set 最近有變動，建議順手看一下 recent。")
         lines.append("")

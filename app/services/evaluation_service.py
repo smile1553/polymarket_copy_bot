@@ -11,11 +11,11 @@ from sqlalchemy.orm import Session
 
 from app.core.enums import EvaluationReportStatus, EvaluationReportType
 from app.models.evaluation import EvaluationMetric, EvaluationReport
-from app.models.paper import PaperFill, PaperOrder
+from app.models.paper import PaperFill, PaperOrder, PaperPosition
+from app.models.position_lifecycle import PositionExitEvent, PositionLifecycleState
 from app.models.replay import ReplayEvent, ReplayResult, ReplayRun
 from app.models.risk import RiskEvent
 from app.models.shadow import VirtualAccount, VirtualAccountSnapshot, VirtualLedgerEntry
-from app.models.shadow_runner import ShadowRunnerCycle
 from app.models.trader import Trader, TraderTrade
 from app.models.trader_selection import TraderRotationEvent
 from app.schemas.shadow import (
@@ -123,6 +123,7 @@ class EvaluationService:
         trader_contributions = self._trader_contributions(trade_ids)
         snapshots = self._snapshots_between(run.started_at, run.finished_at)
         starting_equity = self._starting_equity_from_run(run, snapshots)
+        persisted = self._loads_dict(result.result_json)
         metrics = {
             "final_equity": round(result.final_equity, 6),
             "realized_pnl": round(result.realized_pnl, 6),
@@ -138,6 +139,11 @@ class EvaluationService:
             "average_exposure": round(self._average_exposure_from_snapshots(snapshots), 6),
             "halt_triggered_count": 1 if result.halt_triggered else 0,
             "active_trader_churn": round(self._active_trader_churn_between(run.started_at, run.finished_at), 6),
+            "active_follow_pnl": round(float(persisted.get("active_follow_pnl", 0.0)), 6),
+            "legacy_position_pnl": round(float(persisted.get("legacy_position_pnl", 0.0)), 6),
+            "legacy_position_count": round(float(persisted.get("legacy_position_count", 0.0)), 6),
+            "forced_close_count": round(float(persisted.get("forced_close_count", 0.0)), 6),
+            "legacy_hold_count": round(float(persisted.get("legacy_hold_count", 0.0)), 6),
         }
         return {
             "subject_id": run.id,
@@ -169,6 +175,7 @@ class EvaluationService:
             VirtualLedgerEntry.created_at >= from_time,
             VirtualLedgerEntry.created_at <= to_time,
         ).count()
+        lifecycle_metrics = self._lifecycle_metrics_between(from_time, to_time)
         metrics = {
             "final_equity": round(last_snapshot.equity if last_snapshot else (account.equity if account else 0.0), 6),
             "realized_pnl": round(last_snapshot.realized_pnl if last_snapshot else (account.realized_pnl if account else 0.0), 6),
@@ -194,6 +201,7 @@ class EvaluationService:
             "average_exposure": round(self._average_exposure_from_snapshots(snapshots), 6),
             "halt_triggered_count": halt_entries,
             "active_trader_churn": round(self._active_trader_churn_between(from_time, to_time), 6),
+            **lifecycle_metrics,
         }
         return {
             "subject_id": None,
@@ -408,6 +416,45 @@ class EvaluationService:
             ).all()
         )
         return float(len(set(trader_ids)))
+
+    def _lifecycle_metrics_between(self, from_time: datetime, to_time: datetime) -> dict[str, float]:
+        rows = list(
+            self.db.scalars(
+                select(PositionLifecycleState).where(
+                    PositionLifecycleState.created_at <= to_time,
+                    PositionLifecycleState.updated_at >= from_time,
+                )
+            ).all()
+        )
+        active_follow_pnl = 0.0
+        legacy_position_pnl = 0.0
+        legacy_position_count = 0
+        for state in rows:
+            position = self.db.get(PaperPosition, state.paper_position_id_ref)
+            total_pnl = float((position.realized_pnl + position.unrealized_pnl) if position is not None else 0.0)
+            if state.lifecycle_state == "active_follow":
+                active_follow_pnl += total_pnl
+            else:
+                legacy_position_pnl += total_pnl
+            if state.lifecycle_state == "legacy":
+                legacy_position_count += 1
+        forced_close_count = self.db.query(PositionLifecycleState).filter(
+            PositionLifecycleState.lifecycle_state == "forced_closed",
+            PositionLifecycleState.updated_at >= from_time,
+            PositionLifecycleState.updated_at <= to_time,
+        ).count()
+        legacy_hold_count = self.db.query(PositionLifecycleState).filter(
+            PositionLifecycleState.lifecycle_state == "legacy",
+            PositionLifecycleState.updated_at >= from_time,
+            PositionLifecycleState.updated_at <= to_time,
+        ).count()
+        return {
+            "active_follow_pnl": round(active_follow_pnl, 6),
+            "legacy_position_pnl": round(legacy_position_pnl, 6),
+            "legacy_position_count": float(legacy_position_count),
+            "forced_close_count": float(forced_close_count),
+            "legacy_hold_count": float(legacy_hold_count),
+        }
 
     def _pct(self, numerator: float, denominator: float) -> float:
         if denominator <= 0:

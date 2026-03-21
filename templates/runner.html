@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h2>Runner Control</h2>
+  <p>目前狀態：<strong>{{ runner.state.status }}</strong></p>
+  <p class="muted">最近 heartbeat：{{ runner.state.last_heartbeat_at or "暫無" }}</p>
+  <div class="actions">
+    <form method="post" action="/ui/runner/action/run-once"><button type="submit">Run once</button></form>
+    <form method="post" action="/ui/runner/action/start"><button type="submit">Start</button></form>
+    <form method="post" action="/ui/runner/action/pause"><button type="submit">Pause</button></form>
+    <form method="post" action="/ui/runner/action/resume"><button type="submit">Resume</button></form>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Recent Cycles</h2>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Started</th><th>Status</th><th>Error</th></tr>
+    </thead>
+    <tbody>
+      {% for cycle in cycles %}
+      <tr>
+        <td>{{ cycle.id }}</td>
+        <td>{{ cycle.cycle_started_at }}</td>
+        <td>{{ cycle.status }}</td>
+        <td>{{ cycle.error_message or "-" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Recent Runner Events</h2>
+  <table>
+    <thead>
+      <tr><th>時間</th><th>等級</th><th>事件</th><th>訊息</th></tr>
+    </thead>
+    <tbody>
+      {% for event in events %}
+      <tr>
+        <td>{{ event.event_time }}</td>
+        <td>{{ event.severity }}</td>
+        <td>{{ event.event_type }}</td>
+        <td>{{ event.message }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

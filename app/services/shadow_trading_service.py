@@ -44,6 +44,7 @@ from app.schemas.shadow import (
     VirtualLedgerEntryResponse,
 )
 from app.services.execution.execution_service import ExecutionService
+from app.services.position_lifecycle_service import PositionLifecycleService
 from app.services.trader_selection_service import TraderSelectionService
 
 
@@ -67,6 +68,7 @@ class ShadowTradingService:
         self.db = db
         self.execution = ExecutionService(db)
         self.selection = TraderSelectionService(db)
+        self.lifecycle = PositionLifecycleService(db)
 
     def get_account(self) -> VirtualAccountResponse:
         account = self._default_account()
@@ -196,6 +198,7 @@ class ShadowTradingService:
             return False
         price = decision.price
         quantity = decision.quantity
+        selection_state = self.selection.active_state_for_trader(trade.trader_id)
         order = PaperOrder(
             signal_id_ref=None,
             trader_id_ref=trade.trader_id,
@@ -219,7 +222,14 @@ class ShadowTradingService:
         )
         self.db.add(fill)
         self.db.flush()
-        self._upsert_position(outcome, trade.side, price, quantity)
+        self._upsert_position(
+            outcome,
+            trade.side,
+            price,
+            quantity,
+            source_trader_id=trade.trader_id,
+            selection_state_at_open=selection_state.state if selection_state is not None else None,
+        )
         notional = round(price * quantity, 6)
         fee = fill.fee
         account.cash_balance = round(account.cash_balance - notional - fee, 6)
@@ -272,6 +282,11 @@ class ShadowTradingService:
         market_override = self.db.scalar(select(MarketOverride).where(MarketOverride.market_id_ref == trade.market_id))
         if market_override and market_override.disable_following:
             return ShadowDecision(False, "Market override disables following.", market_override=market_override)
+        outcome = self._find_outcome(trade)
+        if outcome is None:
+            return ShadowDecision(False, "No matching market outcome found.")
+        if self.lifecycle.has_legacy_position(trade.trader_id, trade.market_id, outcome.id, trade.side):
+            return ShadowDecision(False, "A legacy position already exists for this trader context; no additive follow action is allowed.")
 
         risk = self._active_risk_config()
         readiness = self.db.scalar(select(ReadinessReport).order_by(ReadinessReport.generated_at.desc()))
@@ -351,16 +366,21 @@ class ShadowTradingService:
             return 0.0
         return round(amount, 6)
 
-    def _upsert_position(self, outcome: MarketOutcome, side: str, fill_price: float, fill_quantity: float) -> PaperPosition:
-        position = self.db.scalar(
-            select(PaperPosition).where(
-                PaperPosition.market_id_ref == outcome.market_id,
-                PaperPosition.outcome_id_ref == outcome.id,
-                PaperPosition.side == side,
-                PaperPosition.status == PaperPositionStatus.OPEN,
-            )
-        )
+    def _upsert_position(
+        self,
+        outcome: MarketOutcome,
+        side: str,
+        fill_price: float,
+        fill_quantity: float,
+        *,
+        source_trader_id: int | None,
+        selection_state_at_open: str | None,
+    ) -> PaperPosition:
+        position = None
+        if source_trader_id is not None:
+            position = self.lifecycle.active_position_for_context(source_trader_id, outcome.market_id, outcome.id, side)
         if position is None:
+            unrealized_pnl = self._mark_to_market_pnl(side, fill_price, float(outcome.price), fill_quantity)
             position = PaperPosition(
                 market_id_ref=outcome.market_id,
                 outcome_id_ref=outcome.id,
@@ -368,20 +388,32 @@ class ShadowTradingService:
                 quantity=fill_quantity,
                 avg_entry_price=fill_price,
                 realized_pnl=0.0,
-                unrealized_pnl=round((outcome.price - fill_price) * fill_quantity, 6),
+                unrealized_pnl=unrealized_pnl,
                 status=PaperPositionStatus.OPEN,
                 opened_at=datetime.now(UTC),
             )
             self.db.add(position)
             self.db.flush()
+            self.lifecycle.ensure_position_state(position, source_trader_id, selection_state_at_open)
             return position
         total_cost = (position.avg_entry_price * position.quantity) + (fill_price * fill_quantity)
         position.quantity += fill_quantity
         position.avg_entry_price = round(total_cost / max(position.quantity, 0.0001), 6)
-        position.unrealized_pnl = round((outcome.price - position.avg_entry_price) * position.quantity, 6)
+        position.unrealized_pnl = self._mark_to_market_pnl(
+            position.side,
+            position.avg_entry_price,
+            float(outcome.price),
+            position.quantity,
+        )
         self.db.add(position)
         self.db.flush()
+        self.lifecycle.ensure_position_state(position, source_trader_id, selection_state_at_open)
         return position
+
+    def _mark_to_market_pnl(self, side: str, entry_price: float, current_price: float, quantity: float) -> float:
+        if side == "sell":
+            return round((entry_price - current_price) * quantity, 6)
+        return round((current_price - entry_price) * quantity, 6)
 
     def _refresh_account_metrics(self, account: VirtualAccount) -> None:
         positions = list(self.db.scalars(select(PaperPosition)).all())

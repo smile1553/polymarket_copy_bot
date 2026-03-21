@@ -12,6 +12,7 @@ from app.models.evaluation import ConfigComparisonRun, EvaluationReport
 from app.models.execution import ExecutionRequest
 from app.models.market import Market
 from app.models.paper import ApprovalEvent, PaperFill, PaperPosition
+from app.models.position_lifecycle import PositionExitEvent, PositionLifecycleState
 from app.models.replay import ReplayRun
 from app.models.readiness import ReadinessReport
 from app.models.risk import RiskEvent
@@ -81,6 +82,14 @@ class SelfMonitorService:
         virtual_account = self._virtual_account_summary()
         active_trader_count = self.db.query(TraderSelectionState).filter(TraderSelectionState.state == "active").count()
         watchlist_trader_count = self.db.query(TraderSelectionState).filter(TraderSelectionState.state == "watchlist").count()
+        legacy_position_count = self.db.query(PositionLifecycleState).filter(PositionLifecycleState.lifecycle_state == "legacy").count()
+        recent_exit_policy_event_count = self.db.query(PositionExitEvent).filter(
+            PositionExitEvent.created_at >= now - self.SIGNAL_WINDOW
+        ).count()
+        recent_forced_close_count = self.db.query(PositionLifecycleState).filter(
+            PositionLifecycleState.lifecycle_state == "forced_closed",
+            PositionLifecycleState.updated_at >= now - self.SIGNAL_WINDOW,
+        ).count()
         recent_rotation_event_count = self.db.query(TraderRotationEvent).filter(
             TraderRotationEvent.created_at >= now - self.SIGNAL_WINDOW
         ).count()
@@ -120,6 +129,9 @@ class SelfMonitorService:
             latest_runner_cycle_status=latest_runner_cycle.status if latest_runner_cycle else None,
             active_trader_count=active_trader_count,
             watchlist_trader_count=watchlist_trader_count,
+            legacy_position_count=legacy_position_count,
+            recent_exit_policy_event_count=recent_exit_policy_event_count,
+            recent_forced_close_count=recent_forced_close_count,
             recent_rotation_event_count=recent_rotation_event_count,
             active_follow_set_changed_recently=recent_rotation_event_count > 0,
             recent_issue_count=recent_issue_count,
@@ -138,6 +150,7 @@ class SelfMonitorService:
         items.extend(self._security_activity(limit))
         items.extend(self._health_activity(limit))
         items.extend(self._shadow_activity(limit))
+        items.extend(self._position_lifecycle_activity(limit))
         items.extend(self._rotation_activity(limit))
         items.extend(self._replay_activity(limit))
         items.extend(self._evaluation_activity(limit))
@@ -382,6 +395,36 @@ class SelfMonitorService:
             is_halted=account.is_halted,
             halt_reason=account.halt_reason,
         )
+
+    def _position_lifecycle_activity(self, limit: int) -> list[RecentActivityItemResponse]:
+        rows = list(
+            self.db.scalars(
+                select(PositionExitEvent).order_by(PositionExitEvent.created_at.desc(), PositionExitEvent.id.desc()).limit(limit)
+            ).all()
+        )
+        items: list[RecentActivityItemResponse] = []
+        for row in rows:
+            created_at = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=UTC)
+            severity = RiskSeverity.INFO
+            title = "legacy position 有新進度"
+            if row.event_type in {"close_triggered", "shadow_closed"}:
+                severity = RiskSeverity.WARNING
+                title = "legacy position 觸發 exit policy"
+            if row.event_type == "forced_close_skipped":
+                severity = RiskSeverity.WARNING
+                title = "有筆 legacy position 想關但現在關不掉"
+            items.append(
+                RecentActivityItemResponse(
+                    source="position_lifecycle",
+                    event_type=row.event_type,
+                    severity=severity,
+                    title=title,
+                    detail=row.reason,
+                    reference_id=row.paper_position_id_ref,
+                    created_at=created_at,
+                )
+            )
+        return items
 
     def _evaluation_activity(self, limit: int) -> list[RecentActivityItemResponse]:
         reports = list(

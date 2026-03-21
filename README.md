@@ -17,6 +17,7 @@ The codebase focuses on:
 - real-data shadow mode with virtual capital
 - demo and presentation support
 - optional Telegram read-only monitoring
+- internal server-rendered control panel UI
 
 It does not place real orders, sign transactions, submit external orders, call live venues, or automate live trading.
 
@@ -50,6 +51,7 @@ This project treats that risk seriously. Instead of jumping straight to executio
 11. Phase 5.6: explainable trader selection, rotation, and active-follow-set management
 12. Phase 5.7: historical replay using the same shadow-mode, sizing, risk, and trader-selection logic
 13. Phase 5.8: live shadow runner for scheduled non-live ingestion, selection, follow processing, snapshotting, and runner visibility
+14. Phase 5.9: position lifecycle and legacy-position exit policy handling after trader rotation
 
 ## Module Layout
 
@@ -157,6 +159,55 @@ Selection endpoints:
 - `POST /api/shadow/selection/evaluate`
 
 This remains fully explainable and non-live. The selection engine only gates paper/shadow follow decisions. It does not place orders and does not use AI or opaque models.
+
+## Position Lifecycle And Exit Policy
+
+Trader rotation creates a real bookkeeping problem: a trader can leave the active follow set while an older paper/shadow position is still open.
+
+This layer makes that state explicit instead of leaving those positions mixed together.
+
+Lifecycle meanings:
+
+- `active_follow`: opened while the source trader was still in the active follow set
+- `legacy`: the source trader is no longer active, but the position remains open
+- `closing`: reserved for in-progress non-live close handling
+- `closed`: the position was closed by paper/shadow exit policy logic
+- `forced_closed`: the position was closed because a force-close rule applied
+
+Behavior:
+
+- when a trader rotates out of the active follow set, matching open positions are marked `legacy`
+- legacy positions stay visible, but they cannot receive additive follow actions
+- exit policy evaluation stays deterministic and non-live
+- closing still happens only through paper/shadow artifacts and virtual-account updates
+
+Supported legacy exit modes:
+
+- `hold_until_resolution`
+- `immediate_shadow_close`
+- `timed_exit`
+- `pnl_threshold`
+- `risk_forced`
+
+Position lifecycle endpoints:
+
+- `GET /api/shadow/exit-policy`
+- `PATCH /api/shadow/exit-policy`
+- `GET /api/shadow/positions/lifecycle`
+- `GET /api/shadow/positions/lifecycle/{position_id}`
+- `GET /api/shadow/positions/legacy`
+- `GET /api/shadow/positions/exit-events`
+- `POST /api/shadow/positions/evaluate-exit-policy`
+
+Evaluation outputs now distinguish:
+
+- `active_follow_pnl`
+- `legacy_position_pnl`
+- `legacy_position_count`
+- `forced_close_count`
+- `legacy_hold_count`
+
+This remains strictly non-live. Legacy exit handling only updates paper positions, paper fills, and the virtual account. It does not submit external orders.
 
 ## Historical Replay
 
@@ -320,6 +371,7 @@ For self-use monitoring, the API now exposes compact aggregated views:
 - system health and control state
 - recent signal counts
 - active / watchlist trader counts
+- legacy position count and recent exit-policy activity
 - open position and pnl summary
 - virtual account summary when shadow mode is configured
 - execution issue counts
@@ -333,11 +385,49 @@ For self-use monitoring, the API now exposes compact aggregated views:
 - execution rejected / dry_run_completed / stub_submitted
 - paper fills
 - shadow virtual-ledger activity
+- legacy-position exit events
 - trader rotation events
 - evaluation completion and config-comparison activity
 - readiness warning / fail
 - security review warning / fail
 - system health issues
+
+## Internal Control Panel
+
+The project now includes a minimal internal control panel at:
+
+- `GET /ui`
+
+This UI is meant for one local/private operator. It is not a public product UI, and it does not add any new trading behavior.
+
+Implementation constraints:
+
+- FastAPI routes under `/ui/*`
+- server-rendered HTML
+- Jinja2 templates
+- minimal CSS only
+- no React / Vue / SPA state layer
+
+Available pages:
+
+- `/ui`
+  Quick dashboard for runner state, virtual account summary, active trader count, legacy position count, latest evaluation, and recent alerts.
+- `/ui/runner`
+  Shows runner status and recent cycles, with buttons for run once / start / pause / resume.
+- `/ui/account`
+  Shows the virtual account, active-follow positions, legacy positions, recent ledger entries, and recent exit events.
+- `/ui/traders`
+  Shows trader selection grouped into active / watchlist / disabled / ignored, plus recent rotation events.
+- `/ui/config`
+  Lets you edit portfolio, risk, copytrade, selection-profile, and exit-policy config with simple JSON textareas.
+- `/ui/evaluation`
+  Shows replay runs, evaluation reports, config-comparison summaries, and simple forms for replay and config-comparison actions.
+
+Notes:
+
+- the UI reuses existing services and APIs instead of duplicating trading logic
+- it is intended to replace ad-hoc `curl` for common local operations
+- it remains strictly non-live and internal-only
 
 ## Demo Walkthrough
 
@@ -474,6 +564,7 @@ Notes:
 - `/overview` can include virtual-account state
 - `/alerts` and `/recent` can include shadow-mode activity
 - `/overview` can also summarize active/watchlist trader counts
+- `/overview` may lightly mention legacy positions or recent force-close activity when that matters
 - `/overview` may show the latest replay status when a replay has been run
 - `/overview` may show the latest evaluation summary and recent config-comparison hint
 - `/overview` may also show the current shadow runner status

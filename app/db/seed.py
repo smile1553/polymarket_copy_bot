@@ -26,6 +26,9 @@ from app.core.enums import (
     SimulationTradeStatus,
     EvaluationReportStatus,
     EvaluationReportType,
+    LegacyExitMode,
+    PositionExitEventType,
+    PositionLifecycleStateType,
     VenueName,
     VenueOrderActionType,
     VenueOrderStatus,
@@ -42,6 +45,7 @@ from app.models.market import Market, MarketOutcome
 from app.models.notification import Notification
 from app.models.execution import ExecutionAuditLog, ExecutionRequest, SignerProfile
 from app.models.paper import ApprovalEvent, PaperFill, PaperOrder, PaperPosition
+from app.models.position_lifecycle import ExitPolicyConfig, PositionExitEvent, PositionLifecycleState
 from app.models.readiness import ConfigAuditLog, ConnectorProfile, EnvironmentGuardrail, ReadinessReport
 from app.models.risk import RiskEvent
 from app.models.shadow import (
@@ -358,19 +362,31 @@ def seed() -> None:
                 fill_time=signal_time_alpha + timedelta(seconds=4),
             )
         )
-        db.add(
-            PaperPosition(
-                market_id_ref=market.id,
-                outcome_id_ref=outcomes["Candidate A"].id,
-                side="buy",
-                quantity=100.0,
-                avg_entry_price=0.4178,
-                realized_pnl=0.0,
-                unrealized_pnl=2.22,
-                status=PaperPositionStatus.OPEN,
-                opened_at=signal_time_alpha + timedelta(seconds=4),
-            )
+        active_follow_position = PaperPosition(
+            market_id_ref=market.id,
+            outcome_id_ref=outcomes["Candidate A"].id,
+            side="buy",
+            quantity=100.0,
+            avg_entry_price=0.4178,
+            realized_pnl=0.0,
+            unrealized_pnl=2.22,
+            status=PaperPositionStatus.OPEN,
+            opened_at=signal_time_alpha + timedelta(seconds=4),
         )
+        db.add(active_follow_position)
+        legacy_position = PaperPosition(
+            market_id_ref=market.id,
+            outcome_id_ref=outcomes["Candidate B"].id,
+            side="sell",
+            quantity=40.0,
+            avg_entry_price=0.39,
+            realized_pnl=0.0,
+            unrealized_pnl=-0.4,
+            status=PaperPositionStatus.OPEN,
+            opened_at=signal_time_beta + timedelta(minutes=1),
+        )
+        db.add(legacy_position)
+        db.flush()
         db.add_all(
             [
                 ApprovalEvent(
@@ -876,6 +892,20 @@ def seed() -> None:
         )
         db.add_all([portfolio_config, risk_config, copytrade_config])
         db.flush()
+        exit_policy = ExitPolicyConfig(
+            name="seed-default-exit-policy",
+            is_active=True,
+            legacy_exit_mode=LegacyExitMode.TIMED_EXIT,
+            timed_exit_hours=6,
+            profit_take_pct=0.08,
+            stop_loss_pct=0.04,
+            max_legacy_positions=2,
+            force_close_on_rotation=False,
+            force_close_on_halt=True,
+            force_close_on_market_disable=True,
+        )
+        db.add(exit_policy)
+        db.flush()
         virtual_account = VirtualAccount(
             name="seed-shadow-account",
             base_currency="USDC",
@@ -993,6 +1023,22 @@ def seed() -> None:
         db.flush()
         db.add_all(
             [
+                PositionLifecycleState(
+                    paper_position_id_ref=active_follow_position.id,
+                    lifecycle_state=PositionLifecycleStateType.ACTIVE_FOLLOW,
+                    source_trader_id_ref=traders[0].id,
+                    selection_state_at_open="active",
+                    managed_by_exit_policy=True,
+                ),
+                PositionLifecycleState(
+                    paper_position_id_ref=legacy_position.id,
+                    lifecycle_state=PositionLifecycleStateType.LEGACY,
+                    source_trader_id_ref=traders[1].id,
+                    selection_state_at_open="active",
+                    became_legacy_at=now - timedelta(hours=8),
+                    close_policy_reason="trader_rotated_out",
+                    managed_by_exit_policy=True,
+                ),
                 TraderSelectionState(
                     trader_id_ref=traders[0].id,
                     profile_id_ref=selection_profile.id,
@@ -1034,6 +1080,24 @@ def seed() -> None:
                     reason="最近表現略降，先回 watchlist 觀察。",
                     details_json='{"final_score":48.3}',
                     created_at=now - timedelta(minutes=1),
+                ),
+            ]
+        )
+        db.add_all(
+            [
+                PositionExitEvent(
+                    paper_position_id_ref=legacy_position.id,
+                    event_type=PositionExitEventType.MARKED_LEGACY,
+                    reason="來源 trader 已經掉出 active follow set，這筆改列為 legacy。",
+                    details_json='{"source_trader_id":2}',
+                    created_at=now - timedelta(hours=8),
+                ),
+                PositionExitEvent(
+                    paper_position_id_ref=legacy_position.id,
+                    event_type=PositionExitEventType.CLOSE_TRIGGERED,
+                    reason="這筆 legacy position 已符合 timed_exit 條件。",
+                    details_json='{"legacy_exit_mode":"timed_exit"}',
+                    created_at=now - timedelta(minutes=30),
                 ),
             ]
         )

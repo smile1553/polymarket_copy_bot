@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="grid two">
+  <article class="card">
+    <h2>Run Replay</h2>
+    <form method="post" action="/ui/evaluation/replay">
+      <label>From time</label>
+      <input type="text" name="from_time" value="{{ default_from }}" />
+      <label>To time</label>
+      <input type="text" name="to_time" value="{{ default_to }}" />
+      <label>Run name</label>
+      <input type="text" name="run_name" value="" />
+      <label>Starting capital override</label>
+      <input type="text" name="starting_capital_override" value="" />
+      <label><input type="checkbox" name="reset_virtual_account_before_run" checked /> Reset virtual account before run</label>
+      <button type="submit">Run Replay</button>
+    </form>
+  </article>
+  <article class="card">
+    <h2>Compare Configs</h2>
+    <form method="post" action="/ui/evaluation/compare-configs">
+      <label>Name</label>
+      <input type="text" name="name" value="ui-config-comparison" />
+      <label>Baseline config JSON</label>
+      <textarea name="baseline_config" rows="8">{ "copytrade": { "fixed_order_amount": 40.0 } }</textarea>
+      <label>Candidate config JSON</label>
+      <textarea name="candidate_config" rows="8">{ "copytrade": { "fixed_order_amount": 25.0 } }</textarea>
+      <label>Baseline replay run ids (comma-separated)</label>
+      <input type="text" name="baseline_run_ids" value="" />
+      <label>Candidate replay run ids (comma-separated)</label>
+      <input type="text" name="candidate_run_ids" value="" />
+      <button type="submit">Compare Configs</button>
+    </form>
+  </article>
+</section>
+
+<section class="card">
+  <h2>Latest Comparison Summary</h2>
+  {% if latest.latest_config_comparison %}
+  <pre>{{ latest.latest_config_comparison.comparison_summary }}</pre>
+  {% else %}
+  <p class="muted">還沒有 config comparison。</p>
+  {% endif %}
+</section>
+
+<section class="grid two">
+  <article class="card">
+    <h2>Replay Runs</h2>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Name</th><th>Status</th><th>PnL %</th><th>Legacy PnL</th></tr>
+      </thead>
+      <tbody>
+        {% for item in replay_runs %}
+        {% set run = item.run %}
+        {% set summary = item.summary %}
+        <tr>
+          <td>{{ run.id }}</td>
+          <td>{{ run.name }}</td>
+          <td>{{ run.status }}</td>
+          <td>{{ (summary and summary.get("pnl_pct")) if summary else "-" }}</td>
+          <td>{{ (summary and summary.get("legacy_position_pnl")) if summary else "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </article>
+  <article class="card">
+    <h2>Evaluation Reports</h2>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Name</th><th>Type</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for report in reports %}
+        <tr>
+          <td>{{ report.id }}</td>
+          <td>{{ report.name }}</td>
+          <td>{{ report.report_type }}</td>
+          <td>{{ report.status }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </article>
+</section>
+
+<section class="card">
+  <h2>Recent Config Comparisons</h2>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Name</th><th>Hint</th></tr>
+    </thead>
+    <tbody>
+      {% for row in comparison_runs %}
+      <tr>
+        <td>{{ row.id }}</td>
+        <td>{{ row.name }}</td>
+        <td>{{ row.comparison_summary.get("recommendation_hint", "-") }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

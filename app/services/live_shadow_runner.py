@@ -14,6 +14,7 @@ from app.integrations.telegram.alerts import TelegramAlertRunner
 from app.models.shadow import VirtualAccount
 from app.models.shadow_runner import ShadowRunnerCycle, ShadowRunnerEvent, ShadowRunnerState
 from app.schemas.shadow import ShadowRunnerCycleResponse, ShadowRunnerEventResponse, ShadowRunnerStateResponse, ShadowRunnerStatusResponse
+from app.services.exit_policy_service import ExitPolicyService
 from app.services.shadow_trading_service import ShadowTradingService
 from app.services.trader_selection_service import TraderSelectionService
 
@@ -35,6 +36,7 @@ class LiveShadowRunnerService:
         self.ingestion = PolymarketIngestionService(db)
         self.selection = TraderSelectionService(db)
         self.shadow = ShadowTradingService(db)
+        self.exit_policy = ExitPolicyService(db)
 
     def get_state(self, runner_name: str = DEFAULT_RUNNER_NAME) -> ShadowRunnerStatusResponse:
         state = self._state(runner_name)
@@ -113,9 +115,13 @@ class LiveShadowRunnerService:
                 selection_summary = selection.model_dump()
                 cycle.selection_summary_json = json.dumps(selection_summary, default=str)
             shadow_count = self.shadow.process_unhandled_trades()
+            exit_summary = self.exit_policy.evaluate()
             shadow_summary = {
                 "shadow_orders_created": shadow_count,
                 "account_halted": self.shadow.get_account().is_halted,
+                "legacy_count": exit_summary.legacy_count,
+                "closed_count": exit_summary.closed_count,
+                "forced_close_count": exit_summary.forced_close_count,
             }
             cycle.shadow_summary_json = json.dumps(shadow_summary)
             if self._should_snapshot(state):

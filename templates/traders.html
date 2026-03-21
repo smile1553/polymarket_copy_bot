@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h2>Selection Profile</h2>
+  <p><strong>{{ profile.name }}</strong></p>
+  <p class="muted">max_active_traders={{ profile.max_active_traders }}, min_score_to_follow={{ profile.min_score_to_follow }}</p>
+  <form method="post" action="/ui/traders/evaluate">
+    <button type="submit">重新評估 Trader Selection</button>
+  </form>
+</section>
+
+<section class="grid two">
+  {% for state_name, rows in grouped_states.items() %}
+  <article class="card">
+    <h2>{{ state_name|capitalize }} ({{ rows|length }})</h2>
+    {% if rows %}
+    <table>
+      <thead>
+        <tr><th>Trader</th><th>Score</th><th>Reason</th></tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td>{{ row.trader.display_name }}</td>
+          <td>{{ "%.2f"|format(row.score) }}</td>
+          <td>{{ row.selection_reason or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">目前沒有。</p>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <h2>Recent Rotation Events</h2>
+  <table>
+    <thead>
+      <tr><th>時間</th><th>Trader</th><th>變化</th><th>原因</th></tr>
+    </thead>
+    <tbody>
+      {% for item in rotation_events %}
+      <tr>
+        <td>{{ item.created_at }}</td>
+        <td>#{{ item.trader_id_ref }}</td>
+        <td>{{ item.previous_state or "-" }} → {{ item.new_state }}</td>
+        <td>{{ item.reason }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

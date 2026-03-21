@@ -37,6 +37,9 @@ def test_telegram_formatter_overview_normal_tone():
             latest_runner_cycle_status="completed",
             active_trader_count=2,
             watchlist_trader_count=1,
+            legacy_position_count=1,
+            recent_exit_policy_event_count=1,
+            recent_forced_close_count=1,
             recent_rotation_event_count=1,
             active_follow_set_changed_recently=True,
             recent_issue_count=0,
@@ -66,6 +69,8 @@ def test_telegram_formatter_overview_normal_tone():
     assert "最近 evaluation：replay_comparison / completed" in text
     assert "設定比較：" in text
     assert "shadow runner：running" in text
+    assert "legacy position 還掛著" in text
+    assert "force close" in text
 
 
 def test_telegram_formatter_alerts_handles_empty_and_critical():

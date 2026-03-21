@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="grid two">
+  <article class="card">
+    <h2>Portfolio Config</h2>
+    <form method="post" action="/ui/config/portfolio">
+      <textarea name="payload" rows="14">{{ portfolio_json }}</textarea>
+      <button type="submit">更新 Portfolio</button>
+    </form>
+  </article>
+  <article class="card">
+    <h2>Risk Config</h2>
+    <form method="post" action="/ui/config/risk">
+      <textarea name="payload" rows="14">{{ risk_json }}</textarea>
+      <button type="submit">更新 Risk</button>
+    </form>
+  </article>
+</section>
+
+<section class="grid two">
+  <article class="card">
+    <h2>Copytrade Config</h2>
+    <form method="post" action="/ui/config/copytrade">
+      <textarea name="payload" rows="14">{{ copytrade_json }}</textarea>
+      <button type="submit">更新 Copytrade</button>
+    </form>
+  </article>
+  <article class="card">
+    <h2>Selection Profile</h2>
+    <form method="post" action="/ui/config/selection">
+      <textarea name="payload" rows="14">{{ selection_json }}</textarea>
+      <button type="submit">更新 Selection Profile</button>
+    </form>
+  </article>
+</section>
+
+<section class="card">
+  <h2>Exit Policy</h2>
+  <form method="post" action="/ui/config/exit-policy">
+    <textarea name="payload" rows="12">{{ exit_policy_json }}</textarea>
+    <button type="submit">更新 Exit Policy</button>
+  </form>
+</section>
+{% endblock %}

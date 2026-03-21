@@ -1,0 +1,158 @@
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  margin: 0;
+  background: #f4f6f8;
+  color: #17202a;
+}
+
+.topbar {
+  background: #0f1720;
+  color: #f8fafc;
+  padding: 1rem 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.topbar h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.35rem;
+}
+
+.topbar p {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.nav a {
+  color: #f8fafc;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.container {
+  padding: 1rem 1.25rem 2rem;
+}
+
+.grid {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.grid.two {
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.card {
+  background: white;
+  border: 1px solid #d9e2ec;
+  border-radius: 10px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 32, 0.04);
+}
+
+.card h2 {
+  margin-top: 0;
+  font-size: 1.05rem;
+}
+
+.flash {
+  margin: 1rem 1.25rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.flash-info { background: #e8f1ff; color: #1d4f91; }
+.flash-success { background: #eaf8ee; color: #20663c; }
+.flash-error { background: #fdeaea; color: #9b1c1c; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+th, td {
+  border-top: 1px solid #e5e7eb;
+  text-align: left;
+  padding: 0.55rem 0.4rem;
+  vertical-align: top;
+}
+
+th {
+  border-top: 0;
+  color: #475569;
+}
+
+textarea, input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.65rem;
+  margin: 0.25rem 0 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #fcfcfd;
+  font: inherit;
+}
+
+button {
+  padding: 0.6rem 0.9rem;
+  border: 0;
+  border-radius: 8px;
+  background: #1d4f91;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.actions form {
+  margin: 0;
+}
+
+.muted {
+  color: #64748b;
+  font-size: 0.92rem;
+}
+
+.plain-list {
+  margin: 0;
+  padding-left: 1rem;
+}
+
+pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #f8fafc;
+  padding: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  font-size: 0.85rem;
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  margin-top: 0.35rem;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    flex-direction: column;
+  }
+}

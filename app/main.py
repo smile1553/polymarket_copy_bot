@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import control, demo, execution, paper, portfolio, risk, self_monitor, shadow, signals, simulation, system, traders
 from app.core.config import get_settings
@@ -8,6 +9,7 @@ from app.core.logging import configure_logging
 from app.db import imports  # noqa: F401
 from app.db.base import Base
 from app.db.session import engine
+from app.ui import routes as ui
 
 
 @asynccontextmanager
@@ -35,6 +37,8 @@ def create_app() -> FastAPI:
     app.include_router(demo.router)
     app.include_router(self_monitor.router)
     app.include_router(shadow.router)
+    app.include_router(ui.router)
+    app.mount("/static", StaticFiles(directory="static"), name="static")
     return app
 
 

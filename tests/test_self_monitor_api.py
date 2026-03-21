@@ -3,10 +3,12 @@ from datetime import UTC, datetime
 from app.core.enums import ControlStatus, HealthStatus
 from app.models.execution import ExecutionRequest
 from app.models.shadow import VirtualAccount, VirtualLedgerEntry
+from app.models.position_lifecycle import PositionExitEvent
 from app.models.safety_review import SecurityReviewReport
 from app.models.strategy import StrategyConfig
 from app.models.system import SystemHealthLog
 from app.models.trader import TraderSnapshot
+from app.services.position_lifecycle_service import PositionLifecycleService
 from app.services.paper_execution_service import PaperExecutionService
 from app.services.live_shadow_runner import LiveShadowRunnerService
 from app.services.trader_selection_service import TraderSelectionService
@@ -99,6 +101,24 @@ def test_self_overview_endpoint_aggregates_key_system_areas(client, db_session, 
     assert payload["active_trader_count"] >= 1
 
 
+def test_self_monitor_surfaces_legacy_position_counts(client, db_session, shadow_dataset):
+    service = shadow_dataset["service"]
+    trade = shadow_dataset["trade"]
+    assert service.process_trade(trade) is True
+
+    selection_state = TraderSelectionService(db_session).active_state_for_trader(trade.trader_id)
+    selection_state.state = "watchlist"
+    db_session.add(selection_state)
+    db_session.commit()
+    PositionLifecycleService(db_session).sync_lifecycle_states()
+
+    overview = client.get("/api/self/overview")
+    assert overview.status_code == 200
+    payload = overview.json()
+    assert payload["legacy_position_count"] >= 1
+    assert payload["recent_exit_policy_event_count"] >= 1
+
+
 def test_self_overview_endpoint_handles_sparse_state(client):
     response = client.get("/api/self/overview")
     assert response.status_code == 200
@@ -177,6 +197,33 @@ def test_self_recent_endpoint_orders_cross_layer_events_by_recency(client, db_se
     assert any(item["source"] == "system" for item in payload["items"])
     assert any(item["source"] == "shadow" for item in payload["items"])
     assert any(item["source"] == "selection" for item in payload["items"])
+
+
+def test_self_recent_includes_position_lifecycle_activity(client, db_session, shadow_dataset):
+    service = shadow_dataset["service"]
+    trade = shadow_dataset["trade"]
+    assert service.process_trade(trade) is True
+
+    selection_state = TraderSelectionService(db_session).active_state_for_trader(trade.trader_id)
+    selection_state.state = "watchlist"
+    db_session.add(selection_state)
+    db_session.commit()
+    PositionLifecycleService(db_session).sync_lifecycle_states()
+    lifecycle_state = PositionLifecycleService(db_session).list_states(legacy_only=True)[0]
+    db_session.add(
+        PositionExitEvent(
+            paper_position_id_ref=lifecycle_state.paper_position_id_ref,
+            event_type="close_triggered",
+            reason="fixture exit trigger",
+            details_json="{}",
+            created_at=datetime.now(UTC),
+        )
+    )
+    db_session.commit()
+
+    response = client.get("/api/self/recent?limit=10")
+    assert response.status_code == 200
+    assert any(item["source"] == "position_lifecycle" for item in response.json()["items"])
 
 
 def test_self_recent_endpoint_handles_empty_state(client):

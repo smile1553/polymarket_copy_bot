@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.enums import ReplayRunStatus
 from app.models.paper import PaperFill, PaperOrder, PaperPosition
+from app.models.position_lifecycle import PositionExitEvent, PositionLifecycleState
 from app.models.replay import ReplayEvent, ReplayResult, ReplayRun
 from app.models.shadow import ExternalSyncState, VirtualAccount, VirtualAccountSnapshot, VirtualLedgerEntry
 from app.models.trader import Trader, TraderTrade
@@ -20,6 +21,8 @@ from app.schemas.shadow import (
     ReplayRunDetailResponse,
     ReplayRunResponse,
 )
+from app.services.exit_policy_service import ExitPolicyService
+from app.services.position_lifecycle_service import PositionLifecycleService
 from app.services.shadow_trading_service import ShadowTradingService
 from app.services.trader_selection_service import TraderSelectionService
 
@@ -38,6 +41,8 @@ class ReplayService:
         self.db = db
         self.shadow = ShadowTradingService(db)
         self.selection = TraderSelectionService(db)
+        self.lifecycle = PositionLifecycleService(db)
+        self.exit_policy = ExitPolicyService(db)
 
     def create_and_run(self, payload: ReplayRunCreateRequest) -> ReplayRunDetailResponse:
         run = ReplayRun(
@@ -163,6 +168,19 @@ class ReplayService:
                         self._finalize_result(run, counters, rotation_baseline)
                         self.db.commit()
                         return
+                exit_summary = self.exit_policy.evaluate(trade.executed_at)
+                self._record_event(
+                    run,
+                    trade.executed_at,
+                    "exit_policy_evaluated",
+                    "position_lifecycle",
+                    None,
+                    {
+                        "legacy_count": exit_summary.legacy_count,
+                        "closed_count": exit_summary.closed_count,
+                        "forced_close_count": exit_summary.forced_close_count,
+                    },
+                )
 
             run.status = ReplayRunStatus.COMPLETED
             run.finished_at = datetime.now(UTC)
@@ -181,6 +199,7 @@ class ReplayService:
         if account is None:
             account = self.shadow._default_account()
         total_rotation_events = max(self._rotation_event_count() - rotation_baseline, 0)
+        lifecycle_metrics = self.lifecycle.metrics_snapshot()
         result_payload = {
             "final_equity": account.equity,
             "realized_pnl": account.realized_pnl,
@@ -192,6 +211,7 @@ class ReplayService:
             "rotation_events": total_rotation_events,
             "halted": account.is_halted,
             "halt_reason": account.halt_reason,
+            **lifecycle_metrics,
         }
         run.result_summary_json = json.dumps(result_payload)
         self.db.add(
@@ -244,6 +264,8 @@ class ReplayService:
         self.db.execute(delete(PaperFill))
         self.db.execute(delete(PaperOrder))
         self.db.execute(delete(PaperPosition))
+        self.db.execute(delete(PositionExitEvent))
+        self.db.execute(delete(PositionLifecycleState))
         self.db.execute(delete(VirtualAccountSnapshot))
         self.db.execute(delete(VirtualLedgerEntry))
         self.db.execute(

@@ -1,4 +1,5 @@
 from app.core.config import get_settings
+from app.services.position_lifecycle_service import PositionLifecycleService
 from app.services.trader_selection_service import TraderSelectionService
 
 
@@ -66,3 +67,40 @@ def test_shadow_selection_endpoints(client, db_session, shadow_dataset):
     evaluation = client.post("/api/shadow/selection/evaluate")
     assert evaluation.status_code == 200
     assert "active_count" in evaluation.json()
+
+
+def test_shadow_exit_policy_and_lifecycle_endpoints(client, db_session, shadow_dataset):
+    service = shadow_dataset["service"]
+    trade = shadow_dataset["trade"]
+    assert service.process_trade(trade) is True
+
+    selection_state = TraderSelectionService(db_session).active_state_for_trader(trade.trader_id)
+    selection_state.state = "watchlist"
+    db_session.add(selection_state)
+    db_session.commit()
+    PositionLifecycleService(db_session).sync_lifecycle_states()
+
+    exit_policy = client.get("/api/shadow/exit-policy")
+    assert exit_policy.status_code == 200
+    assert "legacy_exit_mode" in exit_policy.json()
+
+    patch_policy = client.patch("/api/shadow/exit-policy", json={"legacy_exit_mode": "timed_exit", "timed_exit_hours": 1})
+    assert patch_policy.status_code == 200
+    assert patch_policy.json()["legacy_exit_mode"] == "timed_exit"
+
+    lifecycle_rows = client.get("/api/shadow/positions/lifecycle")
+    assert lifecycle_rows.status_code == 200
+    assert lifecycle_rows.json()[0]["lifecycle_state"] == "legacy"
+    position_id = lifecycle_rows.json()[0]["paper_position_id_ref"]
+
+    lifecycle_detail = client.get(f"/api/shadow/positions/lifecycle/{position_id}")
+    assert lifecycle_detail.status_code == 200
+    assert lifecycle_detail.json()["position"]["status"] == "open"
+
+    legacy_rows = client.get("/api/shadow/positions/legacy")
+    assert legacy_rows.status_code == 200
+    assert len(legacy_rows.json()) >= 1
+
+    exit_events = client.get("/api/shadow/positions/exit-events")
+    assert exit_events.status_code == 200
+    assert any(item["event_type"] == "marked_legacy" for item in exit_events.json())

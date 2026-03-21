@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="grid two">
+  <article class="card">
+    <h2>系統總覽</h2>
+    <ul class="plain-list">
+      <li>Runner：<strong>{{ runner.state.status }}</strong></li>
+      <li>最近 heartbeat：{{ overview.shadow_runner_last_heartbeat_at or "暫時沒有" }}</li>
+      <li>系統健康：{{ overview.system_health_status }}</li>
+      <li>控制狀態：{{ overview.control_status }}</li>
+      <li>最近訊號：{{ overview.recent_signal_total }}</li>
+      <li>active traders：{{ overview.active_trader_count }}</li>
+      <li>legacy positions：{{ overview.legacy_position_count }}</li>
+      <li>最近 execution issues：{{ overview.recent_execution_issue_count }}</li>
+    </ul>
+  </article>
+
+  <article class="card">
+    <h2>虛擬帳戶</h2>
+    {% if overview.virtual_account %}
+    <ul class="plain-list">
+      <li>Equity：{{ "%.2f"|format(overview.virtual_account.equity) }}</li>
+      <li>Realized PnL：{{ "%.2f"|format(overview.virtual_account.realized_pnl) }}</li>
+      <li>Unrealized PnL：{{ "%.2f"|format(overview.virtual_account.unrealized_pnl) }}</li>
+      <li>Drawdown：{{ "%.2f"|format(overview.virtual_account.max_drawdown_pct * 100) }}%</li>
+      <li>Halted：{{ "是" if overview.virtual_account.is_halted else "否" }}</li>
+    </ul>
+    {% else %}
+    <p class="muted">目前還沒有 virtual account。</p>
+    {% endif %}
+  </article>
+</section>
+
+<section class="grid two">
+  <article class="card">
+    <h2>最新 cycle</h2>
+    {% if runner.latest_cycle %}
+    <ul class="plain-list">
+      <li>狀態：{{ runner.latest_cycle.status }}</li>
+      <li>開始：{{ runner.latest_cycle.cycle_started_at }}</li>
+      <li>結束：{{ runner.latest_cycle.cycle_finished_at or "進行中" }}</li>
+      <li>Shadow 摘要：<pre>{{ runner.latest_cycle.shadow_summary_json or "{}" }}</pre></li>
+    </ul>
+    {% else %}
+    <p class="muted">還沒有 cycle。</p>
+    {% endif %}
+  </article>
+
+  <article class="card">
+    <h2>最新 evaluation</h2>
+    {% if evaluation_latest.latest_report %}
+    <p><strong>{{ evaluation_latest.latest_report.name }}</strong></p>
+    <p class="muted">{{ evaluation_latest.latest_report.report_type }} / {{ evaluation_latest.latest_report.status }}</p>
+    <pre>{{ evaluation_latest.latest_report.summary }}</pre>
+    {% else %}
+    <p class="muted">目前還沒有 evaluation report。</p>
+    {% endif %}
+  </article>
+</section>
+
+<section class="card">
+  <h2>最近提醒</h2>
+  {% if recent_alerts %}
+  <table>
+    <thead>
+      <tr><th>時間</th><th>來源</th><th>等級</th><th>內容</th></tr>
+    </thead>
+    <tbody>
+      {% for item in recent_alerts %}
+      <tr>
+        <td>{{ item.created_at }}</td>
+        <td>{{ item.source }}</td>
+        <td>{{ item.severity }}</td>
+        <td>{{ item.title }}<div class="muted">{{ item.detail }}</div></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">目前沒有特別需要你先看的提醒。</p>
+  {% endif %}
+</section>
+{% endblock %}

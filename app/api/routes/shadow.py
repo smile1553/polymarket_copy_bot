@@ -12,6 +12,8 @@ from app.schemas.shadow import (
     EvaluationLatestResponse,
     EvaluationReportDetailResponse,
     EvaluationReportResponse,
+    ExitPolicyConfigResponse,
+    ExitPolicyConfigUpdateRequest,
     ExternalSyncStateResponse,
     MarketOverrideResponse,
     MarketOverrideUpdateRequest,
@@ -27,6 +29,9 @@ from app.schemas.shadow import (
     RiskConfigUpdateRequest,
     ShadowPeriodSummaryRequest,
     ShadowConfigBundleResponse,
+    PositionExitEventResponse,
+    PositionLifecycleStateDetailResponse,
+    PositionLifecycleSyncResponse,
     ShadowRunnerControlResponse,
     ShadowRunnerCycleResponse,
     ShadowRunnerEventResponse,
@@ -45,6 +50,8 @@ from app.schemas.shadow import (
 )
 from app.services.config_comparison_service import ConfigComparisonService
 from app.services.evaluation_service import EvaluationService
+from app.services.exit_policy_service import ExitPolicyService
+from app.services.position_lifecycle_service import PositionLifecycleService
 from app.schemas.trader import TraderResponse
 from app.services.replay_service import ReplayService
 from app.services.live_shadow_runner import LiveShadowRunnerService
@@ -130,6 +137,7 @@ def run_shadow_sync(db: DbSession) -> ShadowSyncRunResponse:
     synced = ingestion.sync_all()
     TraderSelectionService(db).evaluate_all()
     shadow_orders_created = ShadowTradingService(db).process_unhandled_trades()
+    ExitPolicyService(db).evaluate()
     account = ShadowTradingService(db).get_account()
     return ShadowSyncRunResponse(
         synced_markets=synced["markets"],
@@ -262,6 +270,44 @@ def get_evaluation_report(report_id: int, db: DbSession) -> EvaluationReportDeta
 @router.get("/evaluation/latest", response_model=EvaluationLatestResponse)
 def get_latest_evaluation(db: DbSession) -> EvaluationLatestResponse:
     return EvaluationService(db).latest()
+
+
+@router.get("/exit-policy", response_model=ExitPolicyConfigResponse)
+def get_exit_policy(db: DbSession) -> ExitPolicyConfigResponse:
+    return PositionLifecycleService(db).get_exit_policy()
+
+
+@router.patch("/exit-policy", response_model=ExitPolicyConfigResponse)
+def patch_exit_policy(payload: ExitPolicyConfigUpdateRequest, db: DbSession) -> ExitPolicyConfigResponse:
+    return PositionLifecycleService(db).update_exit_policy(payload)
+
+
+@router.get("/positions/lifecycle", response_model=list[PositionLifecycleStateDetailResponse])
+def list_position_lifecycle(db: DbSession, state: str | None = None) -> list[PositionLifecycleStateDetailResponse]:
+    return PositionLifecycleService(db).list_states(state=state)
+
+
+@router.get("/positions/lifecycle/{position_id}", response_model=PositionLifecycleStateDetailResponse)
+def get_position_lifecycle(position_id: int, db: DbSession) -> PositionLifecycleStateDetailResponse:
+    state = PositionLifecycleService(db).get_state(position_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Position lifecycle state not found.")
+    return state
+
+
+@router.get("/positions/legacy", response_model=list[PositionLifecycleStateDetailResponse])
+def list_legacy_positions(db: DbSession) -> list[PositionLifecycleStateDetailResponse]:
+    return PositionLifecycleService(db).list_states(legacy_only=True)
+
+
+@router.get("/positions/exit-events", response_model=list[PositionExitEventResponse])
+def list_position_exit_events(db: DbSession, position_id: int | None = None) -> list[PositionExitEventResponse]:
+    return PositionLifecycleService(db).list_exit_events(position_id=position_id)
+
+
+@router.post("/positions/evaluate-exit-policy", response_model=PositionLifecycleSyncResponse)
+def evaluate_exit_policy(db: DbSession) -> PositionLifecycleSyncResponse:
+    return ExitPolicyService(db).evaluate()
 
 
 @router.get("/runner/status", response_model=ShadowRunnerStatusResponse)

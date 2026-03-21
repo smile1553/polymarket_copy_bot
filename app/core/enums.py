@@ -290,3 +290,27 @@ class EvaluationReportType(StrEnum):
 class EvaluationReportStatus(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+class LegacyExitMode(StrEnum):
+    HOLD_UNTIL_RESOLUTION = "hold_until_resolution"
+    IMMEDIATE_SHADOW_CLOSE = "immediate_shadow_close"
+    TIMED_EXIT = "timed_exit"
+    PNL_THRESHOLD = "pnl_threshold"
+    RISK_FORCED = "risk_forced"
+
+
+class PositionLifecycleStateType(StrEnum):
+    ACTIVE_FOLLOW = "active_follow"
+    LEGACY = "legacy"
+    CLOSING = "closing"
+    CLOSED = "closed"
+    FORCED_CLOSED = "forced_closed"
+
+
+class PositionExitEventType(StrEnum):
+    MARKED_LEGACY = "marked_legacy"
+    CLOSE_TRIGGERED = "close_triggered"
+    SHADOW_CLOSED = "shadow_closed"
+    RESOLVED = "resolved"
+    FORCED_CLOSE_SKIPPED = "forced_close_skipped"

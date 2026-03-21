@@ -457,3 +457,67 @@ class CompareConfigsRequest(BaseModel):
 class EvaluationLatestResponse(BaseModel):
     latest_report: EvaluationReportResponse | None = None
     latest_config_comparison: ConfigComparisonRunResponse | None = None
+
+
+class ExitPolicyConfigResponse(ORMBaseModel):
+    id: int
+    name: str
+    is_active: bool
+    legacy_exit_mode: str
+    timed_exit_hours: int | None
+    profit_take_pct: float | None
+    stop_loss_pct: float | None
+    max_legacy_positions: int
+    force_close_on_rotation: bool
+    force_close_on_halt: bool
+    force_close_on_market_disable: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ExitPolicyConfigUpdateRequest(BaseModel):
+    name: str | None = None
+    is_active: bool | None = None
+    legacy_exit_mode: str | None = None
+    timed_exit_hours: int | None = None
+    profit_take_pct: float | None = None
+    stop_loss_pct: float | None = None
+    max_legacy_positions: int | None = None
+    force_close_on_rotation: bool | None = None
+    force_close_on_halt: bool | None = None
+    force_close_on_market_disable: bool | None = None
+
+
+class PositionLifecycleStateResponse(ORMBaseModel):
+    id: int
+    paper_position_id_ref: int
+    lifecycle_state: str
+    source_trader_id_ref: int | None
+    selection_state_at_open: str | None
+    became_legacy_at: datetime | None
+    close_policy_reason: str | None
+    managed_by_exit_policy: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class PositionLifecycleStateDetailResponse(PositionLifecycleStateResponse):
+    position: dict[str, Any]
+
+
+class PositionExitEventResponse(ORMBaseModel):
+    id: int
+    paper_position_id_ref: int
+    event_type: str
+    reason: str
+    details_json: dict[str, Any] | None = None
+    created_at: datetime
+
+
+class PositionLifecycleSyncResponse(BaseModel):
+    active_follow_count: int
+    legacy_count: int
+    transitioned_to_legacy: int
+    forced_close_count: int
+    closed_count: int
+    skipped_count: int

@@ -34,6 +34,8 @@ def test_evaluation_service_generates_replay_summary_metrics(db_session, shadow_
     assert report.report_type == "strategy_snapshot"
     assert report.summary["metrics"]["total_followed_trades"] == 1
     assert report.summary["metrics"]["pnl_pct"] <= 0
+    assert "active_follow_pnl" in report.summary["metrics"]
+    assert "legacy_position_pnl" in report.summary["metrics"]
     assert report.summary["top_contributing_traders"][0]["trader_id"] == trade.trader_id
 
 
@@ -101,3 +103,18 @@ def test_evaluation_service_handles_sparse_shadow_period(db_session):
 
     assert summary["metrics"]["final_equity"] == 0.0
     assert summary["top_contributing_traders"] == []
+
+
+def test_evaluation_service_shadow_period_includes_lifecycle_metrics(db_session, shadow_dataset):
+    service = shadow_dataset["service"]
+    trade = shadow_dataset["trade"]
+    service.process_trade(trade)
+
+    summary = EvaluationService(db_session).compute_shadow_period_summary(
+        trade.executed_at - timedelta(minutes=1),
+        datetime.now(UTC),
+    )
+
+    assert "active_follow_pnl" in summary["metrics"]
+    assert "legacy_position_count" in summary["metrics"]
+    assert "forced_close_count" in summary["metrics"]

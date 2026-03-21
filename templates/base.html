@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ page_title }} | Polycopy UI</title>
+    <link rel="stylesheet" href="/static/ui.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>Polycopy Control Panel</h1>
+        <p>內部自用，非 live，重點是快看懂現在狀態。</p>
+      </div>
+      <nav class="nav">
+        <a href="/ui">Dashboard</a>
+        <a href="/ui/runner">Runner</a>
+        <a href="/ui/account">Account</a>
+        <a href="/ui/traders">Traders</a>
+        <a href="/ui/config">Config</a>
+        <a href="/ui/evaluation">Evaluation</a>
+      </nav>
+    </header>
+
+    {% if flash_message %}
+    <section class="flash flash-{{ flash_level }}">
+      {{ flash_message }}
+    </section>
+    {% endif %}
+
+    <main class="container">
+      {% block content %}{% endblock %}
+    </main>
+  </body>
+</html>

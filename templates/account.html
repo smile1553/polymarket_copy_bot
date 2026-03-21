@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="grid two">
+  <article class="card">
+    <h2>Account Summary</h2>
+    <ul class="plain-list">
+      <li>名稱：{{ account.name }}</li>
+      <li>Cash：{{ "%.2f"|format(account.cash_balance) }}</li>
+      <li>Equity：{{ "%.2f"|format(account.equity) }}</li>
+      <li>Realized：{{ "%.2f"|format(account.realized_pnl) }}</li>
+      <li>Unrealized：{{ "%.2f"|format(account.unrealized_pnl) }}</li>
+      <li>Drawdown：{{ "%.2f"|format(account.max_drawdown_pct * 100) }}%</li>
+      <li>Halted：{{ "是" if account.is_halted else "否" }}</li>
+    </ul>
+  </article>
+
+  <article class="card">
+    <h2>Legacy Positions</h2>
+    {% if legacy_positions %}
+    <table>
+      <thead>
+        <tr><th>Position</th><th>方向</th><th>數量</th><th>PnL</th><th>原因</th></tr>
+      </thead>
+      <tbody>
+        {% for row in legacy_positions %}
+        <tr>
+          <td>#{{ row.paper_position_id_ref }}</td>
+          <td>{{ row.position.side }}</td>
+          <td>{{ row.position.quantity }}</td>
+          <td>{{ "%.2f"|format(row.position.realized_pnl + row.position.unrealized_pnl) }}</td>
+          <td>{{ row.close_policy_reason or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">目前沒有 legacy positions。</p>
+    {% endif %}
+  </article>
+</section>
+
+<section class="card">
+  <h2>Open Active-Follow Positions</h2>
+  <table>
+    <thead>
+      <tr><th>Position</th><th>方向</th><th>數量</th><th>均價</th><th>未實現</th><th>Lifecycle</th></tr>
+    </thead>
+    <tbody>
+      {% for row in open_positions %}
+      <tr>
+        <td>#{{ row.paper_position_id_ref }}</td>
+        <td>{{ row.position.side }}</td>
+        <td>{{ row.position.quantity }}</td>
+        <td>{{ "%.4f"|format(row.position.avg_entry_price) }}</td>
+        <td>{{ "%.2f"|format(row.position.unrealized_pnl) }}</td>
+        <td>{{ row.lifecycle_state }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="grid two">
+  <article class="card">
+    <h2>Recent Ledger</h2>
+    <table>
+      <thead>
+        <tr><th>時間</th><th>類型</th><th>金額</th><th>餘額</th></tr>
+      </thead>
+      <tbody>
+        {% for item in ledger %}
+        <tr>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.entry_type }}</td>
+          <td>{{ "%.2f"|format(item.amount) }}</td>
+          <td>{{ "%.2f"|format(item.balance_after) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </article>
+
+  <article class="card">
+    <h2>Recent Exit Events</h2>
+    <table>
+      <thead>
+        <tr><th>時間</th><th>事件</th><th>Position</th><th>原因</th></tr>
+      </thead>
+      <tbody>
+        {% for item in exit_events %}
+        <tr>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.event_type }}</td>
+          <td>#{{ item.paper_position_id_ref }}</td>
+          <td>{{ item.reason }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </article>
+</section>
+{% endblock %}
